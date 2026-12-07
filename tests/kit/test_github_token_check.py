@@ -45,14 +45,41 @@ def safe_answers() -> dict:
     }
 
 
-def run(tmp_path: Path, answers: dict) -> tuple[subprocess.CompletedProcess, Path]:
+def run(tmp_path: Path, answers: dict, also: str = "") -> tuple[subprocess.CompletedProcess, Path]:
     (tmp_path / "gh-agent.sh").write_text(FAKE)
     (tmp_path / "fake.py").write_text(FAKE_PY)
     (tmp_path / "answers.json").write_text(json.dumps(answers))
     record = tmp_path / "git" / "claude-kit" / "token-check.json"
     done = subprocess.run([sys.executable, str(CHECK), str(tmp_path / "gh-agent.sh"), "o", "agent-bot",
-                           str(record), "site", "kit"], capture_output=True, text=True, timeout=60)
+                           str(record), also, "site", "kit"], capture_output=True, text=True, timeout=60)
     return done, record
+
+
+def classic_with_others(answers: dict) -> dict:
+    answers["user"][1]["x-oauth-scopes"] = "repo"
+    answers["user/repos?per_page=100"][2] += [{"full_name": "o/wip"}, {"full_name": "o/notes"}]
+    answers["repos/o/site/actions/secrets"] = [200, {}, {}]
+    return answers
+
+
+def test_accepted_repos_make_a_classic_token_and_its_secret_names_safe(tmp_path):
+    done, _ = run(tmp_path, classic_with_others(safe_answers()), also="wip notes")
+    assert done.returncode == 0, done.stdout
+    assert "classic (scopes: repo), accepted" in done.stdout
+    assert "accepted (TOKEN_ALSO_REACHES): o/notes, o/wip" in done.stdout
+    assert "Actions secret names on site" in done.stdout
+
+
+def test_a_repo_not_accepted_is_still_a_problem(tmp_path):
+    done, _ = run(tmp_path, classic_with_others(safe_answers()), also="wip")
+    assert done.returncode == 1 and "beyond the configured and accepted ones: o/notes" in done.stdout
+
+
+def test_accepting_repos_never_excuses_admin_reach(tmp_path):
+    answers = classic_with_others(safe_answers())
+    answers["repos/o/kit/keys"] = [200, {}, []]
+    done, _ = run(tmp_path, answers, also="wip notes")
+    assert done.returncode == 1 and "Administration access (deploy keys) on kit" in done.stdout
 
 
 def test_a_narrow_fine_grained_expiring_token_is_safe_and_recorded(tmp_path):
@@ -91,6 +118,6 @@ def test_a_refused_token_is_a_problem(tmp_path):
 def test_no_answer_at_all_is_not_checked(tmp_path):
     (tmp_path / "gh-agent.sh").write_text("#!/bin/sh\nexit 1\n")
     done = subprocess.run([sys.executable, str(CHECK), str(tmp_path / "gh-agent.sh"), "o", "bot",
-                           str(tmp_path / "record.json"), "site"], capture_output=True, text=True, timeout=60)
+                           str(tmp_path / "record.json"), "", "site"], capture_output=True, text=True, timeout=60)
     assert done.returncode == 2 and "NOT CHECKED" in done.stdout
     assert not (tmp_path / "record.json").exists()

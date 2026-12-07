@@ -1,14 +1,15 @@
 """Check what the agent account's GitHub token can reach, reading only.
 
-USAGE:  python3 scripts/github_token_check.py <gh-agent> <owner> <agent-user> <record> <repo>...
+USAGE:  python3 scripts/github_token_check.py <gh-agent> <owner> <agent-user> <record> "<also>" <repo>...
 
 Called by scripts/github-token-check.sh, which reads the GitHub config. Every
 call is a GET through <gh-agent>; nothing is written to GitHub and the token
 is never printed. A token is safe when it is fine-grained, expires, reaches
 the configured repos and nothing else, and can read no admin setting (webhooks,
-deploy keys, Actions secrets or permissions) nor the account's keys or emails:
-it cannot read them, so it cannot change them. The verdict goes to <record>
-as JSON, for session-ground-truth.py. Exit 0 safe, 1 problems, 2 not checked.
+deploy keys, Actions secrets or permissions) nor the account's keys or emails.
+<also> (TOKEN_ALSO_REACHES) names repos the human accepts it reaching: a
+classic token, and the secrets its `repo` scope lists, are then accepted too.
+The verdict goes to <record> as JSON. Exit 0 safe, 1 problems, 2 not checked.
 """
 from __future__ import annotations
 
@@ -58,9 +59,12 @@ def get(gh_agent: str, endpoint: str) -> tuple[int | None, dict[str, str], str]:
     return status, headers, body
 
 
-def check(gh_agent: str, owner: str, agent_user: str, repos: list[str],
-          now: datetime) -> tuple[list[str], list[str]] | None:
-    """(facts, problems), or None when GitHub could not be asked."""
+def check(gh_agent: str, owner: str, agent_user: str, repos: list[str], now: datetime,
+          also: list[str] | None = None) -> tuple[list[str], list[str]] | None:
+    """(facts, problems), or None when GitHub could not be asked. `also`
+    names the repos besides `repos` the token is accepted as reaching."""
+    also = also or []
+    classic_accepted = False
     facts, problems = [], []
     status, headers, body = get(gh_agent, "user")
     if status is None:
@@ -75,7 +79,11 @@ def check(gh_agent: str, owner: str, agent_user: str, repos: list[str],
     if str(login).lower() != agent_user.lower():                # GitHub logins ignore case
         problems.append(f"the token belongs to {login}, not GH_AGENT_USER {agent_user}")
 
-    if "x-oauth-scopes" in headers:
+    if "x-oauth-scopes" in headers and also:
+        classic_accepted = True
+        facts.append(f"type: classic (scopes: {headers['x-oauth-scopes'] or 'none'}), "
+                     "accepted: TOKEN_ALSO_REACHES is set")
+    elif "x-oauth-scopes" in headers:
         scopes = headers["x-oauth-scopes"] or "none"
         facts.append(f"type: classic (scopes: {scopes})")
         problems.append("a classic token reaches every repository the account can: make a "
@@ -103,15 +111,18 @@ def check(gh_agent: str, owner: str, agent_user: str, repos: list[str],
         reached = sorted(r["full_name"] for r in json.loads(body)) if status == 200 else None
     except (ValueError, KeyError, TypeError):
         reached = None
-    wanted = sorted(f"{owner}/{r}" for r in repos)
+    wanted = {f"{owner}/{r}" for r in repos}
+    accepted = {f"{owner}/{r}" for r in also}
     if reached is None:
         problems.append(f"could not list the repositories the token reaches (HTTP {status})")
     else:
-        extra = [r for r in reached if r not in wanted]
+        extra = [r for r in reached if r not in wanted and r not in accepted]
         facts.append(f"reaches: {', '.join(reached) or 'nothing listed'}")
+        if accepted & set(reached):
+            facts.append(f"accepted (TOKEN_ALSO_REACHES): {', '.join(sorted(accepted & set(reached)))}")
         if extra:
-            problems.append(f"it reaches {len(extra)} repositories beyond the configured ones: "
-                            f"{', '.join(extra[:10])}{' ...' if len(extra) > 10 else ''}")
+            problems.append(f"it reaches {len(extra)} repositories beyond the configured and accepted "
+                            f"ones: {', '.join(extra[:10])}{' ...' if len(extra) > 10 else ''}")
 
     for repo in repos:
         status, _, _ = get(gh_agent, f"repos/{owner}/{repo}")
@@ -119,7 +130,11 @@ def check(gh_agent: str, owner: str, agent_user: str, repos: list[str],
             problems.append(f"it cannot read {owner}/{repo} (HTTP {status}), a configured repo")
             continue
         for probe, what in REPO_PROBES.items():
-            if get(gh_agent, f"repos/{owner}/{repo}/{probe}")[0] == 200:
+            if get(gh_agent, f"repos/{owner}/{repo}/{probe}")[0] != 200:
+                continue
+            if classic_accepted and probe == "actions/secrets":
+                facts.append(f"lists Actions secret names on {repo} (the classic repo scope; never their values)")
+            else:
                 problems.append(f"it has {what} on {repo}: it needs none")
     for probe, what in ACCOUNT_PROBES.items():
         if get(gh_agent, probe)[0] == 200:
@@ -130,12 +145,12 @@ def check(gh_agent: str, owner: str, agent_user: str, repos: list[str],
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) < 5:
+    if len(argv) < 6:
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
-    gh_agent, owner, agent_user, record, *repos = argv
+    gh_agent, owner, agent_user, record, also, *repos = argv
     now = datetime.now(timezone.utc)
-    result = check(gh_agent, owner, agent_user, repos, now)
+    result = check(gh_agent, owner, agent_user, repos, now, also.split())
     if result is None:
         print("github token: NOT CHECKED -- GitHub did not answer (offline, or gh is missing)")
         return 2

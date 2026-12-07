@@ -284,7 +284,18 @@ def test_token_check_reads_the_config_and_records_in_the_git_directory(project):
     assert out[0] == "python3" and out[1].endswith("scripts/github_token_check.py")
     assert out[2].endswith("scripts/gh-agent.sh") and out[3:5] == ["acme", "acme-bot"]
     assert out[5] == str(project / ".git" / "claude-kit" / "token-check.json")
-    assert out[6:] == ["site", "drafts"]
+    assert out[6:] == ["", "site", "drafts"]
+
+
+def test_token_check_passes_the_accepted_repos_and_no_wrapper_may_reach_them(project):
+    subprocess.run(["git", "init", "-q"], cwd=project, check=True)
+    conf = CONF + 'TOKEN_ALSO_REACHES="wip notes"\n'
+    assert ok(run(project, "github-token-check.sh", conf=conf))[6:] == ["wip notes", "site", "drafts"]
+    assert refused(run(project, "gh-read.sh", "repos/acme/wip/pulls"))
+
+
+def test_an_accepted_repo_must_be_a_plain_name(project):
+    assert refused(run(project, "gh-read.sh", "repos/acme/site", conf=CONF + 'TOKEN_ALSO_REACHES="../x"\n'))
 
 
 def test_token_check_takes_no_arguments(project):
