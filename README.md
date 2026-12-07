@@ -28,7 +28,8 @@ Most prompts are the permission checker failing to parse a command and asking ju
 - **An allow list** for read-only git, `git add --`, `git commit -F`, pytest, the screenshot tools and every wrapper. A rule ending ` *` accepts any argument, so `tests/kit/test_allow_list.py` fails on a new one until it's reviewed, with a note on which of the tool's options I checked.
 - **Wrappers for tools too powerful to allow.** `curl -o` writes anywhere; `check-link.sh` is curl with one job. `gh api` will merge a PR if asked nicely; `gh-read.sh` and `gh-write.sh` are the parts I want. `cd` and `git -C` always prompt; `git-nested.sh` and `git-diff-main-checkout.sh` replace them. Every refusal is tested offline.
 - **Hooks that teach readable commands.** Pipes, chains, `$(...)`, globs and a leading `cd` are refused with a pointer to the alternative, usually a script in `tmp/` with literal arguments. Claude Code also prompts for any `$VARIABLE` on a command line, however harmless, so the kit wraps the ones Claude needs (`kit-ports.sh`).
-- **Checking its own work.** With `WITH_PLAYWRIGHT=1`: screenshots in Chromium and WebKit, crops, computed styles. A session-start hook says where Claude is: container or host, branch, dirty or clean, behind `main`, behind this kit.
+- **Checking its own work.** With `WITH_PLAYWRIGHT=1`: screenshots in Chromium and WebKit, crops, computed styles. A session-start hook says where Claude is: container or host, branch, dirty or clean, behind `main`, behind this kit, and whether the GitHub token has been checked.
+- **Checking the GitHub token.** `scripts/github-token-check.sh` reads, never writes: is the agent's token fine-grained, expiring, limited to the configured repos, and unable to read admin settings, secrets or the account's keys? The first session in each clone is asked to run it, and again every 30 days or until a problem is fixed.
 
 ## 3. No asking about scary things
 
@@ -39,7 +40,7 @@ A dangerous command is refused, not offered as a question.
 - Printing secrets in any of the usual ways, including from inside a script Claude wrote to get around the other guards.
 - Git reads that write files or run programs (`--output`, `--ext-diff`, ...).
 - Inline programs: `sed`, `awk`, `python3 -c`, `node -e`. Each can write or run anything, and the checker can't tell what. Written to a script in `tmp/` they're no safer, but at least there's a file to open and a record of what ran. The rest is down to the container boundary.
-- Issue or PR bursts, which get the account flagged as spam: one per 5 minutes, 20 of each a day. `github-public-status.sh` checks for the flag (404 logged out, 200 through the API).
+- Issue or PR bursts, which get the account flagged as spam: one per 5 minutes (GitHub publishes no limit, so the kit only spaces them out). `github-public-status.sh` checks for the flag (404 logged out, 200 through the API).
 
 Each hook's mechanism is in [`.claude/hooks/README.md`](.claude/hooks/README.md).
 
