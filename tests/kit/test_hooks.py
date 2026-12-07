@@ -296,9 +296,17 @@ def test_a_wrapper_script_itself_passes_the_github_guard(hooks, kit_root):
 
 # --- wiring ----------------------------------------------------------------------------------
 
+def _bash_hooks(settings):
+    return [h for group in settings.get("hooks", {}).get("PreToolUse", [])
+            if group["matcher"] == "Bash" for h in group["hooks"]]
+
+
 def test_every_guard_runs_on_every_bash_command_and_github_asks(kit_root):
+    # A project may add its own guard beside the kit's, wired in settings.project.json.
     settings = json.loads((kit_root / ".claude" / "kit" / "settings.kit.json").read_text())
-    bash = [h for group in settings["hooks"]["PreToolUse"] if group["matcher"] == "Bash" for h in group["hooks"]]
+    project_file = kit_root / ".claude" / "settings.project.json"
+    project = json.loads(project_file.read_text()) if project_file.exists() else {}
+    bash = _bash_hooks(settings) + _bash_hooks(project)
     wired = {h["command"].split("/hooks/")[1].rstrip('"') for h in bash}
     guards = {p.name for p in (kit_root / ".claude" / "hooks").glob("guard-*.py")}
     assert guards == wired, "a guard is missing from settings, or settings name a missing one"
