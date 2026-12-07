@@ -32,7 +32,9 @@ def test_commit_on_main_is_refused(hooks, repo, command):
     assert denied(run_hook(hooks / "guard-main-branch.py", command, repo))
 
 
-@pytest.mark.parametrize("command", ["git status", "git push x", 'echo "git commit"', "git log"])
+@pytest.mark.parametrize("command", ["git status", "git push x", 'echo "git commit"', "git log",
+                                     "git merge-base --is-ancestor origin/main HEAD", "git merge-tree a b",
+                                     "git commit-tree HEAD^{tree} -m x"])
 def test_other_commands_on_main_pass(hooks, repo, command):
     assert not denied(run_hook(hooks / "guard-main-branch.py", command, repo))
 
