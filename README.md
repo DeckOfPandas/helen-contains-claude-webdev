@@ -39,7 +39,7 @@ A dangerous command is refused, not offered as a question.
 - Printing secrets in any of the usual ways, including from inside a script Claude wrote to get around the other guards.
 - Git reads that write files or run programs (`--output`, `--ext-diff`, ...).
 - Inline programs: `sed`, `awk`, `python3 -c`, `node -e`. Each can write or run anything, and the checker can't tell what. Written to a script in `tmp/` they're no safer, but at least there's a file to open and a record of what ran. The rest is down to the container boundary.
-- Issue or PR bursts, which get the account flagged as spam: one per 5 minutes, 20 of each a day. `github-public-status.sh` checks for the flag (404 logged out, 200 through the API).
+- Issue or PR bursts, which get the account flagged as spam: one per 5 minutes (GitHub publishes no limit, so the kit only spaces them out). `github-public-status.sh` checks for the flag (404 logged out, 200 through the API).
 
 Each hook's mechanism is in [`.claude/hooks/README.md`](.claude/hooks/README.md).
 
