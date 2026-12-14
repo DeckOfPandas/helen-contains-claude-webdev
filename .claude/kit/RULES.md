@@ -29,14 +29,24 @@ project. A project's own rules, and any it sets against these, are in its
   the `baseurl` from `_config.yml` for a Jekyll site. Never stop a server you
   did not start. No free pair means I can't reach it: ask me to add one.
 - **Permission prompts are off in the container** (managed settings): the
-  container is the boundary, so ordinary commands run unasked, chained, piped,
-  with `cd`, `git -C`, `sed` or `python3 -c` as you like, except that the
-  read block below cannot place a relative path after a `cd` and asks: give
-  every file a command reads by absolute path. What it cannot contain is
-  held by hooks and by settings `deny` and `ask` rules, which apply in every
-  mode and to every part of a chained command: the rules below on git,
-  `main`, the token, permissions and GitHub. On the host, or with prompts back
-  on, the allow list and the scripts/ wrappers keep sessions quiet.
+  container is the boundary, so ordinary commands run unasked, chained and
+  piped. What it cannot contain is held by hooks and by settings `deny` and
+  `ask` rules, which apply in every mode and to every part of a chained
+  command: the rules below on git, `main`, the token, permissions and GitHub.
+  On the host, or with prompts back on, the allow list and the scripts/
+  wrappers keep sessions quiet.
+- **The read block still asks, in every mode.** Reads outside the working
+  directory are refused, except `/opt` and other agents' worktrees: the
+  Claude config beside it holds credentials. Any command whose reads it
+  cannot place asks me, so from the first command:
+  - name every file by its absolute path, or relative to the session's own
+    root: no `cd` before a relative path;
+  - no shell variables or `$(…)` in a command;
+  - no `python3 -c` or `node -e`: write the program to `tmp/` and run it;
+  - from a worktree, never read the main checkout:
+    `sh scripts/git-diff-main-checkout.sh` shows its edits.
+  Run the scripts/ wrappers as `sh scripts/<name>` from the root: the GitHub
+  guard knows them only by that path.
 - **GitHub only through the scripts/ wrappers, or with my say.** The token
   reaches repositories beyond this project's, and the wrappers reach only
   this project's. `gh`, `gh-agent.sh`, `git push` and `curl`/`wget` to GitHub
@@ -56,8 +66,6 @@ project. A project's own rules, and any it sets against these, are in its
   where the ink sits inside a crop, `python3 tools/dev/inkbox.py
   tmp/shots/<file>.png`. Use these rather than writing new ones in `tmp/`.
   A page is relative to the base URL (`.`, `about/`), never `/about/`.
-- Reads outside the working directory are refused, except `/opt` and other
-  agents' worktrees: the Claude config beside it holds credentials.
 - **Every Bash `description` says what the call reads or writes, and where**
   ("Read-only GitHub GET of PR 12's state"), not just its goal: the calls that
   still ask me are the ones that matter.
