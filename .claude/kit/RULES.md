@@ -30,9 +30,11 @@ project. A project's own rules, and any it sets against these, are in its
   did not start. No free pair means I can't reach it: ask me to add one.
 - **Permission prompts are off in the container** (managed settings): the
   container is the boundary, so ordinary commands run unasked, chained, piped,
-  with `cd`, `git -C`, `sed` or `python3 -c` as you like. What it cannot
-  contain is held by hooks and by settings `deny` and `ask` rules, which apply
-  in every mode and to every part of a chained command: the rules below on git,
+  with `cd`, `git -C`, `sed` or `python3 -c` as you like, except that the
+  read block below cannot place a relative path after a `cd` and asks: give
+  every file a command reads by absolute path. What it cannot contain is
+  held by hooks and by settings `deny` and `ask` rules, which apply in every
+  mode and to every part of a chained command: the rules below on git,
   `main`, the token, permissions and GitHub. On the host, or with prompts back
   on, the allow list and the scripts/ wrappers keep sessions quiet.
 - **GitHub only through the scripts/ wrappers, or with my say.** The token
