@@ -35,17 +35,12 @@ project. A project's own rules, and any it sets against these, are in its
   command: the rules below on git, `main`, the token, permissions and GitHub.
   On the host, or with prompts back on, the allow list and the scripts/
   wrappers keep sessions quiet.
-- **The read block still asks, in every mode.** Reads outside the working
-  directory are refused, except `/opt` and other agents' worktrees: the
-  Claude config beside it holds credentials. Any command whose reads it
-  cannot place asks me, so from the first command:
-  - name every file by its absolute path, or relative to the session's own
-    root: no `cd` before a relative path;
-  - no shell variables or `$(…)` in a command;
-  - no `python3 -c` or `node -e`: write the program to `tmp/` and run it;
-  - from a worktree, never read the main checkout:
-    `sh scripts/git-diff-main-checkout.sh` shows its edits.
-  Run the scripts/ wrappers as `sh scripts/<name>` from the root: the GitHub
+- **Never read a secret.** Claude's config folder holds its login:
+  everything in it but `projects/` (memory and transcripts) stays unread,
+  as do `.env` files, `.claude/settings.local.json` and any process's
+  `environ`. Search folders that don't contain the config folder, never `/`
+  or `~`. `guard-secret-reads.py` refuses all of these, from every tool.
+- Run the scripts/ wrappers as `sh scripts/<name>` from the root: the GitHub
   guard knows them only by that path.
 - **GitHub only through the scripts/ wrappers, or with my say.** The token
   reaches repositories beyond this project's, and the wrappers reach only

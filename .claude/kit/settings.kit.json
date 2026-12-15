@@ -3,7 +3,6 @@
     "baseRef": "head"
   },
   "permissions": {
-    "blockReadsOutsideWorkingDirectories": true,
     "additionalDirectories": [
       "/opt",
       "/workspace/.claude/worktrees"
@@ -134,6 +133,23 @@
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-git-output.py\"",
             "timeout": 20,
             "statusMessage": "Checking git diff options"
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-secret-reads.py\"",
+            "timeout": 20,
+            "statusMessage": "Checking for reads of secrets"
+          }
+        ]
+      },
+      {
+        "matcher": "Read|Edit|Write|NotebookEdit|Grep|Glob",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-secret-reads.py\"",
+            "timeout": 20,
+            "statusMessage": "Checking for reads of secrets"
           }
         ]
       }
