@@ -296,6 +296,93 @@ def test_a_wrapper_script_itself_passes_the_github_guard(hooks, kit_root):
                                kit_root, {"CLAUDE_PROJECT_DIR": str(kit_root)}))
 
 
+# --- guard-secret-reads ------------------------------------------------------------------------
+
+@pytest.fixture
+def secrets(tmp_path: Path) -> dict[str, str]:
+    """A config folder and a home, as the container has them."""
+    (tmp_path / "config" / "projects" / "-workspace" / "memory").mkdir(parents=True)
+    (tmp_path / "home").mkdir()
+    return {"CLAUDE_CONFIG_DIR": str(tmp_path / "config"), "HOME": str(tmp_path / "home")}
+
+
+def run_tool(hook: Path, tool: str, given: dict, root: Path, env: dict[str, str]) -> dict | None:
+    """Run from a project beside the config folder, never above it, as in the container."""
+    project = root / "project"
+    project.mkdir(exist_ok=True)
+    done = subprocess.run(
+        ["python3", str(hook)], input=json.dumps({"tool_name": tool, "tool_input": given, "cwd": str(project)}),
+        capture_output=True, text=True, cwd=project, timeout=30,
+        env={"PATH": "/usr/local/bin:/usr/bin:/bin", **env})
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout) if done.stdout.strip() else None
+
+
+SECRET_PATHS = ["{c}/.credentials.json", "{c}/.claude.json", "{c}/shell-snapshots/s.sh", "{c}",
+                "{h}/.claude.json", ".env", "site/.env.production", ".claude/settings.local.json",
+                "/proc/self/environ", "{c}/projects/../.credentials.json"]
+OPEN_PATHS = ["{c}/projects/-workspace/memory/MEMORY.md", "index.html", ".devcontainer/kit.env",
+              "/opt/x", "/workspace/.claude/worktrees/a/index.html", ".claude/settings.json"]
+
+
+@pytest.mark.parametrize("tool,key", [("Read", "file_path"), ("Edit", "file_path"), ("Write", "file_path"),
+                                      ("NotebookEdit", "notebook_path")])
+@pytest.mark.parametrize("path", SECRET_PATHS)
+def test_file_tools_never_touch_a_secret(hooks, tmp_path, secrets, tool, key, path):
+    given = {key: path.format(c=secrets["CLAUDE_CONFIG_DIR"], h=secrets["HOME"])}
+    assert denied(run_tool(hooks / "guard-secret-reads.py", tool, given, tmp_path, secrets)), given
+
+
+@pytest.mark.parametrize("path", OPEN_PATHS)
+def test_file_tools_reach_memory_and_the_project(hooks, tmp_path, secrets, path):
+    given = {"file_path": path.format(c=secrets["CLAUDE_CONFIG_DIR"])}
+    assert not denied(run_tool(hooks / "guard-secret-reads.py", "Read", given, tmp_path, secrets)), given
+
+
+@pytest.mark.parametrize("command", [
+    "cat {c}/.credentials.json", "head -c 99 < {c}/.claude.json", "cat $CLAUDE_CONFIG_DIR/.credentials.json",
+    "cat ${{HOME}}/.claude.json", "cp .env tmp/x", "grep TOKEN .env.local", "python3 x.py && cat /proc/1/environ",
+    "grep -r token /", "rg secret ~", "find / -name '*.json'", "ls -R $HOME", "tar czf tmp/a.tgz {c}/..",
+    "cat {c}/*", "cat {c}/../*/.credentials.json"])
+def test_bash_never_reads_a_secret(hooks, tmp_path, secrets, command):
+    command = command.format(c=secrets["CLAUDE_CONFIG_DIR"])
+    assert denied(run_tool(hooks / "guard-secret-reads.py", "Bash", {"command": command}, tmp_path, secrets)), command
+
+
+@pytest.mark.parametrize("command", [
+    "cat {c}/projects/-workspace/memory/MEMORY.md", "ls $CLAUDE_CONFIG_DIR/projects", "grep -rn x js tests",
+    "find . -name '*.png'", "ls /", "cat .devcontainer/kit.env", "ls tmp/shots/*.png", "git status",
+    "curl -s -o tmp/x.txt http://localhost:6001/", "grep -n env js/app.js", "node --test 'tests/**/*.test.js'"])
+def test_bash_reaches_memory_and_the_project(hooks, tmp_path, secrets, command):
+    command = command.format(c=secrets["CLAUDE_CONFIG_DIR"])
+    assert not denied(run_tool(hooks / "guard-secret-reads.py", "Bash", {"command": command}, tmp_path, secrets)), command
+
+
+@pytest.mark.parametrize("tool,given,refused", [
+    ("Grep", {"pattern": "x", "path": "/"}, True),
+    ("Grep", {"pattern": "x", "path": "{c}"}, True),
+    ("Glob", {"pattern": "**/*.json", "path": "{h}/.."}, True),
+    ("Glob", {"pattern": "{c}/**"}, True),
+    ("Grep", {"pattern": "x", "path": "{c}/projects"}, False),
+    ("Grep", {"pattern": "x", "path": "js"}, False),
+    ("Grep", {"pattern": "x"}, False),
+    ("Glob", {"pattern": "**/*.js"}, False),
+])
+def test_searches_stay_out_of_the_config_folder(hooks, tmp_path, secrets, tool, given, refused):
+    given = {k: v.format(c=secrets["CLAUDE_CONFIG_DIR"], h=secrets["HOME"]) for k, v in given.items()}
+    assert denied(run_tool(hooks / "guard-secret-reads.py", tool, given, tmp_path, secrets)) == refused, given
+
+
+def test_the_secret_guard_also_watches_the_file_tools(kit_root):
+    settings = json.loads((kit_root / ".claude" / "kit" / "settings.kit.json").read_text())
+    groups = [g for g in settings["hooks"]["PreToolUse"]
+              if any("guard-secret-reads.py" in h["command"] for h in g["hooks"])]
+    matched = {tool for g in groups for tool in g["matcher"].split("|")}
+    assert {"Bash", "Read", "Edit", "Write", "NotebookEdit", "Grep", "Glob"} <= matched
+    assert "blockReadsOutsideWorkingDirectories" not in settings["permissions"], \
+        "the read block prompts on commands it can't place; this guard replaces it"
+
+
 # --- wiring ----------------------------------------------------------------------------------
 
 def _bash_hooks(settings):
