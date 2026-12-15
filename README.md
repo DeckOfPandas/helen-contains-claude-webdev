@@ -40,7 +40,7 @@ A dangerous command is refused, not offered as a question.
 - Printing secrets in any of the usual ways, including from inside a script Claude wrote to get around the other guards.
 - Git reads that write files or run programs (`--output`, `--ext-diff`, ...).
 - A script or inline program that reaches GitHub other than through the wrappers.
-- Issue or PR bursts, which get the account flagged as spam: one per 5 minutes (GitHub publishes no limit, so the kit only spaces them out). `github-public-status.sh` checks for the flag (404 logged out, 200 through the API).
+- Issue or PR bursts, which get the account flagged as spam: a second may follow the first after 30 seconds, then each waits 2 minutes, and the 30-second allowance comes back after 10 quiet minutes (GitHub publishes no limit, so the kit only spaces them out). `github-public-status.sh` checks for the flag (404 logged out, 200 through the API).
 
 Each hook's mechanism is in [`.claude/hooks/README.md`](.claude/hooks/README.md).
 

@@ -3,9 +3,10 @@
 
 GitHub flags an account that creates many issues or PRs in a short time as
 spam, and then hides everything it ever wrote from everyone else. GitHub
-publishes no limit, so this only spaces them out: it logs creations and
-refuses one within MIN_GAP of the last, issues and PRs counted together. A
-command that creates two is refused.
+publishes no limit, so this only spaces them out: it logs creations, issues
+and PRs together, and refuses one too soon after the last. After QUIET with
+nothing created, a second may follow the first in QUICK_GAP; every other
+creation waits MIN_GAP. A command that creates two is refused.
 
 A creation is any of: `scripts/gh-write.sh pr-create` or `issue-create`;
 `issue create` or `pr create` through `scripts/gh-agent.sh` or bare `gh`; and
@@ -35,7 +36,9 @@ import re
 import sys
 import time
 
-MIN_GAP = 5 * 60
+QUICK_GAP = 30
+MIN_GAP = 2 * 60
+QUIET = 10 * 60
 DAY = 24 * 60 * 60              # how long the log keeps an entry
 CREATION_LOG = os.path.join("claude-kit", "github-creations.log")
 
@@ -111,7 +114,21 @@ def _recent(lines: list[str], now: float) -> list[tuple[float, str]]:
     return kept
 
 
+def _span(seconds: int) -> str:
+    return f"{seconds} seconds" if seconds < 60 else f"{seconds // 60} minutes"
+
+
+def gap_needed(stamps: list[float]) -> int:
+    """QUICK_GAP when the creation before the last came after QUIET, else MIN_GAP."""
+    stamps = sorted(stamps)
+    if len(stamps) < 2 or stamps[-1] - stamps[-2] >= QUIET:
+        return QUICK_GAP
+    return MIN_GAP
+
+
 def _when(seconds: float) -> str:
+    if seconds < 60:
+        return f"{int(seconds) + 1} seconds"
     minutes = max(1, int(seconds // 60) + 1)
     if minutes < 90:
         return f"{minutes} minute{'s' if minutes != 1 else ''}"
@@ -144,7 +161,7 @@ def judge(kinds: list[str], now: float) -> str | None:
     if len(kinds) > 1:
         return (
             f"BLOCKED: this one command creates {len(kinds)} GitHub issues or "
-            f"PRs; the limit is one every {MIN_GAP // 60} minutes. {SPAM}\n\n"
+            f"PRs; they must be spaced out. {SPAM}\n\n"
             f"{BATCH_ADVICE}\n\nWHAT TO DO NOW: make one creation per call."
         )
     path = log_path()
@@ -153,15 +170,18 @@ def judge(kinds: list[str], now: float) -> str | None:
         fcntl.flock(handle, fcntl.LOCK_EX)
         handle.seek(0)
         entries = _recent(handle.read().splitlines(), now)
-        latest = max((stamp for stamp, _ in entries), default=None)
-        if latest is not None and now - latest < MIN_GAP:
+        stamps = [stamp for stamp, _ in entries]
+        latest = max(stamps, default=None)
+        gap = gap_needed(stamps)
+        if latest is not None and now - latest < gap:
             return (
                 f"BLOCKED: a GitHub issue or PR was created less than "
-                f"{MIN_GAP // 60} minutes ago, and the limit is one every "
-                f"{MIN_GAP // 60} minutes. {SPAM}\n\n{BATCH_ADVICE}\n\n"
+                f"{_span(gap)} ago. After {QUIET // 60} quiet minutes a second "
+                f"may follow in {_span(QUICK_GAP)}; otherwise each waits "
+                f"{_span(MIN_GAP)}. {SPAM}\n\n{BATCH_ADVICE}\n\n"
                 "WHAT TO DO NOW: fold this into an issue or PR that already "
                 "exists, or wait. The next slot opens in about "
-                f"{_when(latest + MIN_GAP - now)}."
+                f"{_when(latest + gap - now)}."
             )
         entries.append((now, kinds[0]))
         handle.seek(0)
