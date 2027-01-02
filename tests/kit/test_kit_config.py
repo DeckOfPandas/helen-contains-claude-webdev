@@ -77,7 +77,8 @@ def test_the_kits_kit_env_ships_run_sh_defaults(kit_root):
 
 def test_python_packages_are_pinned(kit_root):
     dockerfile = (kit_root / ".devcontainer" / "Dockerfile").read_text()
-    assert re.search(r'"pytest==\d+\.\d+\.\d+"', dockerfile), "pytest is not pinned in the Dockerfile"
+    for package in ("pytest", "pytest-xdist", "execnet"):
+        assert re.search(rf'"{package}==\d+\.\d+\.\d+"', dockerfile), f"{package} is not pinned in the Dockerfile"
     for line in (kit_root / ".devcontainer" / "requirements.txt").read_text().splitlines():
         line = line.split("#", 1)[0].strip()
         if line:

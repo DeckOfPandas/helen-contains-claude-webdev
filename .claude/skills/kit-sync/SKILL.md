@@ -30,7 +30,7 @@ throughout: the branch check before a commit in its own call.
    `git checkout -b chore/kit-sync-<first 12 characters of the commit> origin/main`.
 6. **Sync:** `python3 tools/kit/sync.py`. Its report is in
    `tmp/kit-sync-report.md`.
-7. **Test:** `python3 -m pytest`. Red: stop, report it, open no PR.
+7. **Test:** `sh scripts/pytest.sh tests/kit`, the kit's tests only. Red: stop, report it, open no PR.
 8. **Commit** everything the sync changed: `git add -- .` is too broad if the
    tree had anything else, so add the paths the report lists, plus
    `.claude/kit/kit.lock` and the generated files. Message in

@@ -1,7 +1,8 @@
-# Installed into the image only when kit.env says WITH_PY_REQS=1.
+# The Python packages this project's tests and tools need. To add one, pin it
+# here, set WITH_PY_REQS=1 in kit.env and rebuild: at 0, none is installed.
 # Pin exact versions (pkg==1.2.3): an unpinned line means whatever was newest on
 # the day the layer was built, and Docker's cache then keeps that forever.
-# pytest is not here: the Dockerfile always installs it.
+# pytest and pytest-xdist are not here: the Dockerfile always installs them.
 
 # YAML, so a data check need not shell out to Ruby.
 pyyaml==6.0.3

@@ -60,7 +60,7 @@ Needs Docker and `python3` on the host (WSL2 + Docker Desktop is fine).
 
    | Toggle | Adds |
    |---|---|
-   | *(always)* | Debian bookworm, git, curl, jq, Python 3, pytest, Node, `gh`, Claude Code |
+   | *(always)* | Debian bookworm, git, curl, jq, Python 3, pytest (with `-n` to run in parallel), Node, `gh`, Claude Code |
    | `WITH_RUBY=1` | Ruby, build headers, a persistent bundle cache |
    | `WITH_PLAYWRIGHT=1` | Playwright with Chromium and WebKit, npm and pip bindings |
    | `WITH_AUDIVERIS=1` | Audiveris (sheet-music PDFs to MusicXML) with its OCR model, Pillow, PyMuPDF and pypdf. x86_64 only |

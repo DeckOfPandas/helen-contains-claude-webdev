@@ -342,7 +342,7 @@ def test_the_kits_tests_leave_a_projects_own_conftest_and_names_alone(project):
     (tests / "test_ours.py").write_text(
         "from conftest import ROOT\n\ndef test_it():\n    assert ROOT == \"the project's\"\n")
     (tests / "test_hooks.py").write_text("def test_a_project_test_of_the_same_name():\n    pass\n")
-    done = subprocess.run(["python3", "-m", "pytest", "-q", "-p", "no:cacheprovider",
+    done = subprocess.run(["python3", "-m", "pytest", "-q",
                            "tests/kit/test_kit_lock.py", "tests/kit/test_hooks.py",
                            "tests/test_ours.py", "tests/test_hooks.py"],
                           cwd=project, capture_output=True, text=True, timeout=120)
