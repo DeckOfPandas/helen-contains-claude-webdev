@@ -10,7 +10,7 @@
 # worktrees (.git/claude-kit/token-check.json), and session-ground-truth.py
 # shows it at every session start, asking for a new check when there is none
 # or it is old. scripts/github_token_check.py does the asking and judging;
-# TOKEN_ALSO_REACHES in the config names the other repos the token may reach.
+# TOKEN_ALSO_REACHES and ISSUE_ONLY_REPOS name the other repos it may reach.
 # Exits 0 when safe, 1 on problems, 2 when it could not check.
 set -eu
 
@@ -24,4 +24,5 @@ common="$(git -C "$here" rev-parse --path-format=absolute --git-common-dir)"
 
 # shellcheck disable=SC2086
 run_or_print python3 "$here/github_token_check.py" "$here/gh-agent.sh" "$GH_OWNER" \
-  "$GH_AGENT_USER" "$common/claude-kit/token-check.json" "$TOKEN_ALSO_REACHES" $GH_REPOS
+  "$GH_AGENT_USER" "$common/claude-kit/token-check.json" \
+  "$TOKEN_ALSO_REACHES${ISSUE_ONLY_REPOS:+ $ISSUE_ONLY_REPOS}" $GH_REPOS

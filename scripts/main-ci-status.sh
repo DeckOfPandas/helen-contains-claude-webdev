@@ -5,10 +5,11 @@
 #
 # USAGE:  sh scripts/main-ci-status.sh [<repo>]
 #
-# <repo> is a bare name from GH_REPOS, the first by default. Reads one GitHub
-# endpoint through gh-agent.sh with GET, and writes nothing. Exits 0 when the
-# latest run on `main` succeeded, 1 when it did not (still running, cancelled
-# or red: the verdict says which), and 2 on a refusal or an unreadable answer.
+# <repo> is a bare name from GH_REPOS, the first by default, or from
+# ISSUE_ONLY_REPOS. Reads one GitHub endpoint through gh-agent.sh with GET, and
+# writes nothing. Exits 0 when the latest run on `main` succeeded, 1 when it
+# did not (still running, cancelled or red: the verdict says which), and 2 on a
+# refusal or an unreadable answer.
 # scripts/main_ci_status.py does the reading, so no jq expression is needed
 # on the command line.
 set -eu
@@ -20,7 +21,7 @@ load_conf
 
 [ "$#" -le 1 ] || refuse "usage: sh scripts/main-ci-status.sh [<repo>]"
 repo="${1:-$DEFAULT_REPO}"
-check_repo "$repo"
+check_read_repo "$repo"
 
 if [ -n "${AGENT_WRAPPER_DRY_RUN:-}" ]; then
   printf '%s\n' sh "$here/gh-agent.sh" api --method GET \

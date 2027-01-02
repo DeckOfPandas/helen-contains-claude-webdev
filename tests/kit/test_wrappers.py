@@ -290,6 +290,50 @@ def test_other_repos_keep_their_writes_beside_a_pr_only_one(project):
     assert "repos/acme/site/issues/1/comments" in out
 
 
+# --- issue-only repos -------------------------------------------------------------
+
+ISSUE_ONLY_CONF = CONF + "ISSUE_ONLY_REPOS=\"food wine\"\n"
+
+
+@pytest.mark.parametrize("args, endpoint", [
+    (["issue-create", "food", "T", "tmp/body.md"], "repos/acme/food/issues"),
+    (["issue-create", "wine", "T", "tmp/body.md", "parked"], "repos/acme/wine/issues"),
+    (["issue-body", "food", "5", "tmp/body.md"], "repos/acme/food/issues/5"),
+    (["comment", "food", "5", "tmp/body.md"], "repos/acme/food/issues/5/comments"),
+    (["issue-label", "food", "5", "parked"], "repos/acme/food/issues/5/labels"),
+    (["label-create", "food", "parked", "9a9a9a"], "repos/acme/food/labels"),
+])
+def test_an_issue_only_repo_takes_issue_writes(project, args, endpoint):
+    assert endpoint in ok(run(project, "gh-write.sh", *args, conf=ISSUE_ONLY_CONF))
+
+
+@pytest.mark.parametrize("script, args", [
+    ("gh-write.sh", ["pr-create", "food", "feat/x", "T", "tmp/body.md"]),
+    ("gh-write.sh", ["pr-body", "food", "4", "tmp/body.md"]),
+    ("git-push-agent.sh", ["feat:feat", "food"]),
+    ("git-push-agent.sh", [":feat", "food"]),
+    ("git-clone-agent.sh", ["food"]),
+    ("git-fetch-agent.sh", ["sub", "food"]),
+])
+def test_an_issue_only_repo_refuses_everything_else(project, script, args):
+    result = run(project, script, *args, conf=ISSUE_ONLY_CONF)
+    assert refused(result) and "ISSUE_ONLY_REPOS" in result.stderr
+
+
+def test_an_issue_only_repo_can_be_read(project):
+    out = ok(run(project, "gh-read.sh", "repos/acme/food/pulls/4", "--fields", "state", conf=ISSUE_ONLY_CONF))
+    assert "repos/acme/food/pulls/4" in out
+    assert any("food" in line for line in ok(run(project, "main-ci-status.sh", "food")))
+    assert refused(run(project, "gh-read.sh", "repos/acme/foodie"))
+    assert refused(run(project, "main-ci-status.sh", "foodie"))
+
+
+def test_the_token_check_accepts_an_issue_only_repo(project):
+    subprocess.run(["git", "init", "-q"], cwd=project, check=True)
+    out = ok(run(project, "github-token-check.sh", conf=ISSUE_ONLY_CONF + "TOKEN_ALSO_REACHES=wip\n"))
+    assert out[6].split() == ["wip", "food", "wine"] and out[7:] == ["site", "drafts"]
+
+
 # --- token check ----------------------------------------------------------------
 
 def test_token_check_reads_the_config_and_records_in_the_git_directory(project):
@@ -413,6 +457,8 @@ def test_pytest_refuses_anything_it_cannot_check(project, args):
     "GH_OWNER=acme\nGH_REPOS=\nGH_AGENT_USER=b\n",
     "GH_OWNER=acme\nGH_REPOS=a\nGH_AGENT_USER=b\nPR_ONLY_REPOS=z\n",
     "GH_OWNER=acme\nGH_REPOS=a\nGH_AGENT_USER=b\nMAIN_PUSH_REPOS=a\nPR_ONLY_REPOS=a\n",
+    "GH_OWNER=acme\nGH_REPOS=a\nGH_AGENT_USER=b\nISSUE_ONLY_REPOS=a\n",
+    "GH_OWNER=acme\nGH_REPOS=a\nGH_AGENT_USER=b\nISSUE_ONLY_REPOS=x;y\n",
 ])
 def test_bad_config_is_refused(project, conf):
     assert refused(run(project, "git-fetch-main.sh", conf=conf))

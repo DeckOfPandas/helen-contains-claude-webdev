@@ -18,7 +18,7 @@ The threat model is only honest mistakes. Hooks make printing the token hard, no
 
 **GitHub.** Claude pushes as a separate bot account, invited only to the repos I choose. Git gets the token from a credential helper, never a URL or `.git/config`. Every wrapper checks the repo against `scripts/github.local.conf`, which is parsed, not sourced:
 - `git-push-agent.sh` refuses `main` in all its spellings;
-- `gh-write.sh` opens and edits PRs and issues, and can't merge, approve, close or touch settings; a repo in `PR_ONLY_REPOS` gets PRs only;
+- `gh-write.sh` opens and edits PRs and issues, and can't merge, approve, close or touch settings; a repo in `PR_ONLY_REPOS` gets PRs only, and one in `ISSUE_ONLY_REPOS` issues only, for a project that supervises others;
 - `gh-read.sh` sends GETs and nothing else.
 
 ## 2. No asking about obviously fine things
@@ -70,7 +70,7 @@ Needs Docker and `python3` on the host (WSL2 + Docker Desktop is fine).
 
 3. **GitHub** (skip if Claude won't push). A bot account invited to the chosen repos, with a classic PAT (`repo`, plus `workflow` to touch `.github/workflows/`). Then two gitignored files, the only per-machine setup a project needs:
    - `.claude/settings.local.json`, from `settings.local.example.json`, holding the token;
-   - `scripts/github.local.conf`, from `scripts/github.conf`: owner, repos, bot account, and optionally `MAIN_PUSH_REPOS`, `PR_ONLY_REPOS` and `NESTED_DIRS` (gitignored clones inside the project, such as a private drafts repo; paths may nest). Worktrees read the main checkout's copy.
+   - `scripts/github.local.conf`, from `scripts/github.conf`: owner, repos, bot account, and optionally `MAIN_PUSH_REPOS`, `PR_ONLY_REPOS`, `ISSUE_ONLY_REPOS` and `NESTED_DIRS` (gitignored clones inside the project, such as a private drafts repo; paths may nest). Worktrees read the main checkout's copy.
 
 4. **Fill in `CLAUDE.md`'s "This project" section.** The kit's rules arrive via `@.claude/kit/RULES.md`.
 
