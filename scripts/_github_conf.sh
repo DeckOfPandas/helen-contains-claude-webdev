@@ -54,6 +54,7 @@ load_conf() {
   GH_AGENT_USER=""
   MAIN_PUSH_REPOS=""
   PR_ONLY_REPOS=""
+  ISSUE_ONLY_REPOS=""
   NESTED_DIRS=""
   TOKEN_ALSO_REACHES=""
   conf="$(conf_path)"
@@ -81,6 +82,7 @@ load_conf() {
       GH_AGENT_USER) GH_AGENT_USER="$value" ;;
       MAIN_PUSH_REPOS) MAIN_PUSH_REPOS="$value" ;;
       PR_ONLY_REPOS) PR_ONLY_REPOS="$value" ;;
+      ISSUE_ONLY_REPOS) ISSUE_ONLY_REPOS="$value" ;;
       NESTED_DIRS) NESTED_DIRS="$value" ;;
       TOKEN_ALSO_REACHES) TOKEN_ALSO_REACHES="$value" ;;
       *) refuse "$conf_name:unknown key '$key'" ;;
@@ -98,7 +100,7 @@ load_conf() {
   # TOKEN_ALSO_REACHES: repos the human means the token to reach beyond these
   # (a classic token reaches all the account can); only the token check reads
   # it, and no wrapper may reach them.
-  for repo in $GH_REPOS $TOKEN_ALSO_REACHES; do
+  for repo in $GH_REPOS $ISSUE_ONLY_REPOS $TOKEN_ALSO_REACHES; do
     case "$repo" in
       -* | .* | *[!A-Za-z0-9._-]*) refuse "$conf_name:'$repo' is not a repository name" ;;
     esac
@@ -112,6 +114,12 @@ load_conf() {
   for repo in $PR_ONLY_REPOS; do
     in_list "$repo" $GH_REPOS || refuse "$conf_name:PR_ONLY_REPOS names '$repo', which is not in GH_REPOS"
     ! in_list "$repo" $MAIN_PUSH_REPOS || refuse "$conf_name:'$repo' is in both PR_ONLY_REPOS and MAIN_PUSH_REPOS"
+  done
+  # Outside GH_REPOS, so check_repo refuses it to every wrapper that pushes,
+  # clones, fetches or opens a PR; only the checks that name it let it through.
+  # shellcheck disable=SC2086
+  for repo in $ISSUE_ONLY_REPOS; do
+    ! in_list "$repo" $GH_REPOS || refuse "$conf_name:'$repo' is in both ISSUE_ONLY_REPOS and GH_REPOS"
   done
   # An entry is `path` or `path:repo`; the repo is only for
   # session-ground-truth.py's clone hint. NESTED_DIRS leaves holding paths only.
@@ -150,12 +158,20 @@ load_conf() {
 
 check_repo() {
   # shellcheck disable=SC2086
+  ! in_list "$1" $ISSUE_ONLY_REPOS || refuse "'$1' is in ISSUE_ONLY_REPOS in $conf_name: read it and write its issues, nothing else"
+  # shellcheck disable=SC2086
   in_list "$1" $GH_REPOS || refuse "'$1' is not one of the repos in $conf_name ($GH_REPOS)"
+}
+
+# For a GET through the API.
+check_read_repo() {
+  # shellcheck disable=SC2086
+  in_list "$1" $ISSUE_ONLY_REPOS || check_repo "$1"
 }
 
 # For a write other than opening or editing a PR: comment, issue, label.
 check_issue_repo() {
-  check_repo "$1"
+  check_read_repo "$1"
   # shellcheck disable=SC2086
   ! in_list "$1" $PR_ONLY_REPOS || refuse "'$1' is in PR_ONLY_REPOS in $conf_name: open and edit PRs there, nothing else"
 }

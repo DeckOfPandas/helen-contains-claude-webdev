@@ -172,6 +172,11 @@ project. A project's own rules, and any it sets against these, are in its
   **When I say I cannot see something the API says exists, believe me** and
   check it logged out: `sh scripts/github-public-status.sh <url>`. A 404
   there beside a 200 from the API is the flag. Only I can appeal it.
+- **A repo in `ISSUE_ONLY_REPOS` is another project's:** read it and raise
+  issues there with the wrappers, and leave the work to that project's own
+  session. The burst guard counts only this container's creations, and every
+  project shares the one bot account: if another project is raising issues
+  or PRs too, leave longer gaps.
 - Never change repository settings, secrets, Actions settings or collaborators.
   A Pages workflow publishes nothing until I set Settings → Pages → Source to
   GitHub Actions: when you add one, say so in the PR description.

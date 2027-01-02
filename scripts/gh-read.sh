@@ -12,9 +12,9 @@
 #
 # REFUSES before gh runs: any other argument (`-X`, `--method`, `--input`,
 # `-H`, `--hostname`, `-f`/`-F` change the method, body or host); an endpoint
-# outside repos/<GH_OWNER>/<one of GH_REPOS>, or containing `..`; `env` in a jq
-# expression or field list, since gh's jq can read the environment that holds
-# the token; and a field list that is not plain names.
+# outside repos/<GH_OWNER>/<one of GH_REPOS or ISSUE_ONLY_REPOS>, or containing
+# `..`; `env` in a jq expression or field list, since gh's jq can read the
+# environment that holds the token; and a field list that is not plain names.
 #
 # Prefer --fields/--each to --jq: a quoted bracket or pipe in a wrapper's
 # arguments makes Claude Code ask, so this builds the expression itself.
@@ -50,12 +50,12 @@ case "$endpoint" in
   *..*) refuse "an endpoint may not contain '..'" ;;
 esac
 allowed=""
-for repo in $GH_REPOS; do
+for repo in $GH_REPOS $ISSUE_ONLY_REPOS; do
   case "$endpoint" in
     "repos/$GH_OWNER/$repo" | "repos/$GH_OWNER/$repo/"* | "repos/$GH_OWNER/$repo?"*) allowed=1 ;;
   esac
 done
-[ -n "$allowed" ] || refuse "'$endpoint' is not under repos/$GH_OWNER/ and one of: $GH_REPOS"
+[ -n "$allowed" ] || refuse "'$endpoint' is not under repos/$GH_OWNER/ and one of: $GH_REPOS${ISSUE_ONLY_REPOS:+ $ISSUE_ONLY_REPOS}"
 
 jq=""
 have_jq=""

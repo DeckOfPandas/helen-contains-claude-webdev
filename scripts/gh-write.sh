@@ -13,8 +13,9 @@
 #   sh scripts/gh-write.sh label-create <repo> <label> <rrggbb>
 #
 # <repo> is a bare name from GH_REPOS in the GitHub config; a repo in
-# PR_ONLY_REPOS takes pr-create and pr-body only. A PR's base is
-# always main and its head never is. `comment` and `issue-label` take an
+# PR_ONLY_REPOS takes pr-create and pr-body only, and one from
+# ISSUE_ONLY_REPOS everything but those two. A PR's base is always main and
+# its head never is. `comment` and `issue-label` take an
 # issue or PR number. A label is letters, digits, dots, dashes, underscores
 # and single spaces; a colour is six hex digits with no #. `issue-label` and
 # `issue-create` check that the label already exists, and remove none. One label per issue, and never issues in

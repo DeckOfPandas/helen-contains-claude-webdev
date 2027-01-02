@@ -7,7 +7,7 @@ call is a GET through <gh-agent>; nothing is written to GitHub and the token
 is never printed. A token is safe when it is fine-grained, expires, reaches
 the configured repos and nothing else, and can read no admin setting (webhooks,
 deploy keys, Actions secrets or permissions) nor the account's keys or emails.
-<also> (TOKEN_ALSO_REACHES) names repos the human accepts it reaching: a
+<also> (TOKEN_ALSO_REACHES and ISSUE_ONLY_REPOS) names repos the human accepts it reaching: a
 classic token, and the secrets its `repo` scope lists, are then accepted too.
 The verdict goes to <record> as JSON. Exit 0 safe, 1 problems, 2 not checked.
 """
@@ -82,7 +82,7 @@ def check(gh_agent: str, owner: str, agent_user: str, repos: list[str], now: dat
     if "x-oauth-scopes" in headers and also:
         classic_accepted = True
         facts.append(f"type: classic (scopes: {headers['x-oauth-scopes'] or 'none'}), "
-                     "accepted: TOKEN_ALSO_REACHES is set")
+                     "accepted: the config names other repos it reaches")
     elif "x-oauth-scopes" in headers:
         scopes = headers["x-oauth-scopes"] or "none"
         facts.append(f"type: classic (scopes: {scopes})")
@@ -119,7 +119,7 @@ def check(gh_agent: str, owner: str, agent_user: str, repos: list[str], now: dat
         extra = [r for r in reached if r not in wanted and r not in accepted]
         facts.append(f"reaches: {', '.join(reached) or 'nothing listed'}")
         if accepted & set(reached):
-            facts.append(f"accepted (TOKEN_ALSO_REACHES): {', '.join(sorted(accepted & set(reached)))}")
+            facts.append(f"accepted (TOKEN_ALSO_REACHES, ISSUE_ONLY_REPOS): {', '.join(sorted(accepted & set(reached)))}")
         if extra:
             problems.append(f"it reaches {len(extra)} repositories beyond the configured and accepted "
                             f"ones: {', '.join(extra[:10])}{' ...' if len(extra) > 10 else ''}")
