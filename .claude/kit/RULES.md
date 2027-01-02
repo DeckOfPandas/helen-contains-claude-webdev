@@ -135,7 +135,11 @@ project. A project's own rules, and any it sets against these, are in its
   `sh scripts/gh-write.sh pr-create <repo> <branch> "<title>" tmp/body.md`.
   **I review and merge. Claude never merges, approves or closes a PR as
   merged.** After I merge: fetch, delete the branch locally and remotely
-  (`sh scripts/git-push-agent.sh :<branch>`), and branch afresh.
+  (`sh scripts/git-push-agent.sh :<branch>`), and branch afresh with
+  `git switch -c <branch> --no-track origin/main`.
+- **What is not pushed yet:** `git log origin/<branch>..HEAD`. The push wrapper
+  records each push as `origin/<branch>`. For a branch another session pushed,
+  first `sh scripts/git-fetch-agent.sh . <repo> <branch> --keep-head`.
 - **After a merge, check `main`:** `sh scripts/main-ci-status.sh [<repo>]`. A
   red `main` is the first thing to report, before the work you came for: where
   the suite gates a deploy, nothing merged after it ships.

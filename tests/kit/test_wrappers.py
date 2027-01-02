@@ -80,6 +80,71 @@ def test_push_refusals(project, args):
     assert refused(run(project, "git-push-agent.sh", *args))
 
 
+@pytest.fixture
+def pushing(project):
+    """Real pushes from `project`, with GitHub's URL rewritten to a bare
+    repository beside it: push(refspec) runs the wrapper, git(...) git."""
+    github = project / "github.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(github)], check=True)
+    env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "AGENT_GH_TOKEN": "not-a-real-token",
+           "HOME": str(project), "GIT_CEILING_DIRECTORIES": str(project.parent),
+           "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
+           "GIT_COMMITTER_EMAIL": "t@t", "GIT_CONFIG_COUNT": "1",
+           "GIT_CONFIG_KEY_0": f"url.{github.as_uri()}.insteadOf",
+           "GIT_CONFIG_VALUE_0": "https://github.com/acme/site.git"}
+
+    def git(*args):
+        done = subprocess.run(["git", *args], cwd=project, capture_output=True, text=True, env=env)
+        assert done.returncode == 0, done.stderr
+        return done.stdout.strip()
+
+    def push(refspec):
+        return subprocess.run(["sh", "scripts/git-push-agent.sh", refspec], cwd=project,
+                              capture_output=True, text=True, timeout=30, env=env)
+
+    git("init", "-q", "-b", "feat")
+    git("remote", "add", "origin", "git@example.invalid:acme/site.git")
+    git("commit", "-q", "--allow-empty", "-m", "one")
+    return push, git
+
+
+def test_a_push_is_recorded_as_origin_branch(pushing):
+    push, git = pushing
+    for refspec in ("feat:feat", "feat:refs/heads/fix/other", "+feat:heads/third"):
+        done = push(refspec)
+        assert done.returncode == 0, done.stderr
+    head = git("rev-parse", "HEAD")
+    for branch in ("feat", "fix/other", "third"):
+        assert git("rev-parse", f"refs/remotes/origin/{branch}") == head
+    git("commit", "-q", "--allow-empty", "-m", "two")
+    assert git("log", "--format=%s", "origin/feat..HEAD") == "two"
+
+
+def test_deleting_a_remote_branch_removes_its_record(pushing):
+    push, git = pushing
+    assert push("feat:feat").returncode == 0
+    assert push(":feat").returncode == 0
+    assert git("for-each-ref", "refs/remotes") == ""
+
+
+def test_a_push_that_fails_records_nothing(pushing):
+    push, git = pushing
+    assert push("feat:feat").returncode == 0
+    sent = git("rev-parse", "HEAD")
+    git("commit", "-q", "--amend", "--allow-empty", "-m", "rewritten")
+    assert push("feat:feat").returncode != 0
+    assert git("rev-parse", "origin/feat") == sent
+    assert push("nowhere:feat").returncode != 0
+    assert git("rev-parse", "origin/feat") == sent
+
+
+def test_a_pushed_tag_is_not_recorded_as_a_branch(pushing):
+    push, git = pushing
+    git("tag", "v1")
+    assert push("v1:refs/tags/v1").returncode == 0
+    assert git("for-each-ref", "refs/remotes") == ""
+
+
 # --- clone / fetch ------------------------------------------------------------
 
 def test_clone(project):
