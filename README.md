@@ -48,11 +48,11 @@ Each hook's mechanism is in [`.claude/hooks/README.md`](.claude/hooks/README.md)
 
 Needs Docker and `python3` on the host (WSL2 + Docker Desktop is fine).
 
-0. **Make the project**, from its empty repo with the kit cloned beside it:
+0. **Make the project.** Create an empty repo on GitHub, with **New repository** and no template. Clone it beside a clone of the kit, and in the new one run:
 
        python3 ../helen-contains-claude-webdev/tools/kit/sync.py --kit ../helen-contains-claude-webdev --adopt
 
-   Don't copy the kit repo: its `kit/` folder marks a repo as the kit itself.
+   Don't press **Use this template** on the kit, or copy it: its `kit/` folder marks a repo as the kit itself, so the project would think it was the kit and never sync. [Already did?](#made-from-the-template)
 
 1. **Name it:** `python3 .devcontainer/set-project-name.py myproject` (image, container, volumes).
 
@@ -87,6 +87,16 @@ Handy hint: **to pin the Claude Code version**, `PIN_CLAUDE_CODE=2.1.0 bash .dev
 - **A file the project must own outright** goes in `.claude/kit/watched`: never overwritten, and the sync report says when the kit's version moves.
 - **A Jekyll site** must exclude `scripts`, `tests` and `tools`; a test checks.
 - **Never start Claude inside a nested clone.** No rules or hooks load there, and the image warns you.
+
+### Made from the template
+
+A project made with **Use this template**, or by copying the kit, starts with "this repo is the kit" at session start. To turn it into a project, on a branch of it and before writing any `CLAUDE.md` or README of its own, with the kit cloned beside it:
+
+    rm -r kit README.md docs/maintaining-the-kit.md CLAUDE.md
+    python3 tools/kit/sync.py --kit ../helen-contains-claude-webdev --adopt
+    python3 .devcontainer/set-project-name.py myproject
+
+Adopting replaces any kit file the project has changed; add `--dry-run` to list them first. Then carry on from step 2 of Getting started.
 
 ## Easy to get wrong
 

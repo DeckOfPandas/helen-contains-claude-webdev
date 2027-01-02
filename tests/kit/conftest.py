@@ -9,6 +9,9 @@ from pathlib import Path
 import pytest
 
 KIT_ROOT = Path(__file__).resolve().parents[2]
+# pytest.ini puts every test's folder under tmp/, which is gitignored, so a fresh
+# clone or worktree has none, and pytest makes only the last folder of that path.
+(KIT_ROOT / "tmp").mkdir(exist_ok=True)
 
 
 def load_tool(name: str):
