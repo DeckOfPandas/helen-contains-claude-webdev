@@ -55,6 +55,16 @@ project. A project's own rules, and any it sets against these, are in its
   A green run proves only what ran: an empty parametrisation reports as one
   skip, not as missing tests, so never let a check return early because a
   scan came back empty.
+- **A test suite's budget is 10 minutes** unless the project's `CLAUDE.md`
+  sets another. When a run goes over, say so before anything else, with the
+  slowest tests (`--durations=20`) and a way back under. Where a suite's tests
+  share no port, file or folder, run it in parallel: `-n 8`, which is still
+  one run. After a failure, rerun only what failed, with `--lf`, until it
+  passes; then the suite once. The kit's own tests are `tests/kit`.
+- **A Python package the tests or tools need** goes in
+  `.devcontainer/requirements.txt`, pinned, with `WITH_PY_REQS=1` in
+  `.devcontainer/kit.env`. Add it and ask me to rebuild: with that toggle
+  off, the firewall blocks PyPI, so `pip` only hangs.
 - Visual checks (Playwright on): `node tools/dev/shoot.js <base-url> <label>
   [--engine webkit] [--scheme dark] [--click <text>] [--type <text>] <page>...`
   writes `tmp/shots/` (WebKit is the engine nearest Safari), and

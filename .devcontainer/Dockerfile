@@ -108,8 +108,10 @@ RUN if [ "$WITH_AUDIVERIS" = 1 ]; then \
 
 # --break-system-packages is safe in a single-purpose image: nothing else
 # depends on this Python. pytest is always here because tests/kit/ ships in
-# every project made from the kit.
-RUN pip install --break-system-packages --no-cache-dir "pytest==9.1.1"
+# every project made from the kit, and xdist (`-n 8`, which needs execnet) so
+# a slow suite can run in parallel without a rebuild.
+RUN pip install --break-system-packages --no-cache-dir \
+    "pytest==9.1.1" "pytest-xdist==3.8.0" "execnet==2.1.1"
 
 ARG WITH_PY_REQS=0
 COPY requirements.txt /usr/local/share/claude-kit/requirements.txt
