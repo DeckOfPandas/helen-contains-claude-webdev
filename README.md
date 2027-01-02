@@ -12,9 +12,9 @@ The threat model is only honest mistakes. Hooks make printing the token hard, no
 
 **Container.** Only the project is mounted, at `/workspace`. No home directory, no SSH keys. Claude's login and config live in a per-project Docker volume. It runs as my uid, never root, and is `--rm`, so anything installed mid-session is gone when I exit, which is the correct amount of time for a unit of my attention to exist. One container per project: parallel sessions use git worktrees. Only the ports I list are published, and only on `127.0.0.1` unless `PORTS_ON_LAN=1`.
 
-**Network** (`run.sh --firewall`). Outbound traffic is dropped except to Anthropic, npm, GitHub, `storage.googleapis.com`, whatever the toggles need, and `EXTRA_ALLOWED_DOMAINS`. The list is baked into the image, root-owned, and the firewall script takes no arguments. It checks itself on start: example.com must fail, api.github.com must work.
+**Network** (on by default; `run.sh --no-firewall` opens it for one run). Outbound traffic is dropped except to Anthropic, npm, GitHub, `storage.googleapis.com`, whatever the toggles need, and `EXTRA_ALLOWED_DOMAINS`. The list is baked into the image, root-owned, and the firewall script takes no arguments. It checks itself on start: example.com must fail, api.github.com must work.
 
-**Reads.** Nothing outside the working directory except `/opt` and other agents' worktrees. No `.env` files, no `.claude/settings.local.json`.
+**Secrets.** Claude never reads its own login (the config volume, apart from `projects/`, where memory and transcripts live), `.env` files, `.claude/settings.local.json` or a process's environment. A hook refuses those from every tool, Bash included, and refuses searches rooted above the config folder. It names paths rather than walling off everything outside the project, because a wall that can't parse a command asks about it, and those questions trained me to click Yes.
 
 **GitHub.** Claude pushes as a separate bot account, invited only to the repos I choose. Git gets the token from a credential helper, never a URL or `.git/config`. Every wrapper checks the repo against `scripts/github.local.conf`, which is parsed, not sourced:
 - `git-push-agent.sh` refuses `main` in all its spellings;
@@ -23,23 +23,24 @@ The threat model is only honest mistakes. Hooks make printing the token hard, no
 
 ## 2. No asking about obviously fine things
 
-Most prompts are the permission checker failing to parse a command and asking just in case, which trains me to click Yes without reading properly.
+Most prompts are the permission checker failing to parse a command and asking just in case, which trains me to click Yes without reading properly. Inside the container, the container is the boundary, so:
 
-- **An allow list** for read-only git, `git add --`, `git commit -F`, pytest, the screenshot tools and every wrapper. A rule ending ` *` accepts any argument, so `tests/kit/test_allow_list.py` fails on a new one until it's reviewed, with a note on which of the tool's options I checked.
-- **Wrappers for tools too powerful to allow.** `curl -o` writes anywhere; `check-link.sh` is curl with one job. `gh api` will merge a PR if asked nicely; `gh-read.sh` and `gh-write.sh` are the parts I want. `cd` and `git -C` always prompt; `git-nested.sh` and `git-diff-main-checkout.sh` replace them. Every refusal is tested offline.
-- **Hooks that teach readable commands.** Pipes, chains, `$(...)`, globs and a leading `cd` are refused with a pointer to the alternative, usually a script in `tmp/` with literal arguments. Claude Code also prompts for any `$VARIABLE` on a command line, however harmless, so the kit wraps the ones Claude needs (`kit-ports.sh`).
-- **Checking its own work.** With `WITH_PLAYWRIGHT=1`: screenshots in Chromium and WebKit, crops, computed styles. A session-start hook says where Claude is: container or host, branch, dirty or clean, behind `main`, behind this kit.
+- **Prompts are off in the container.** `.devcontainer/managed-settings.json` sets `bypassPermissions`, which applies only inside the image, never on the host. Pipes, chains, `cd`, shell variables, `git -C` and `sed` simply run. What the container cannot contain is held by the hooks in section 3 and by settings `deny` and `ask` rules, which Claude Code applies in every mode and to every part of a chained command. The first session in a fresh container asks once to confirm the mode.
+- **GitHub still asks, unless it goes through a wrapper.** The bot token can reach other repos I use it for (`TOKEN_ALSO_REACHES`); the wrappers reach only this project's. So `gh`, `gh-agent.sh`, `git push` and `curl`/`wget` to GitHub ask first, and a script or inline program that does any of them is refused, to be run where the ask rule can show it.
+- **On the host, or with prompts back on,** the allow list and the wrappers keep sessions quiet as before: read-only git, `git add --`, `git commit -F`, pytest, the screenshot tools and every wrapper. A rule ending ` *` accepts any argument, so `tests/kit/test_allow_list.py` fails on a new one until it's reviewed.
+- **Checking its own work.** With `WITH_PLAYWRIGHT=1`: screenshots in Chromium and WebKit, crops, computed styles. A session-start hook says where Claude is: container or host, branch, dirty or clean, behind `main`, behind this kit, and whether the GitHub token has been checked.
+- **Checking the GitHub token.** `scripts/github-token-check.sh` reads, never writes: is the agent's token fine-grained, expiring, limited to the configured repos, and unable to read admin settings, secrets or the account's keys? The first session in each clone is asked to run it, and again every 30 days or until a problem is fixed.
 
 ## 3. No asking about scary things
 
 A dangerous command is refused, not offered as a question.
-- `chmod`, `chown`, `sudo`, merging and approving PRs.
+- `chmod`, `chown`, `chgrp`, `sudo`, in a command, a chain or a program Claude runs; merging and approving PRs.
 - Commits or merges on `main`.
 - `reset --hard`, `checkout --`, `restore`, `clean -f` over uncommitted work; `stash drop`/`clear` while stashes exist.
 - Printing secrets in any of the usual ways, including from inside a script Claude wrote to get around the other guards.
 - Git reads that write files or run programs (`--output`, `--ext-diff`, ...).
-- Inline programs: `sed`, `awk`, `python3 -c`, `node -e`. Each can write or run anything, and the checker can't tell what. Written to a script in `tmp/` they're no safer, but at least there's a file to open and a record of what ran. The rest is down to the container boundary.
-- Issue or PR bursts, which get the account flagged as spam: one per 5 minutes, 20 of each a day. `github-public-status.sh` checks for the flag (404 logged out, 200 through the API).
+- A script or inline program that reaches GitHub other than through the wrappers.
+- Issue or PR bursts, which get the account flagged as spam: a second may follow the first after 30 seconds, then each waits 2 minutes, and the 30-second allowance comes back after 10 quiet minutes (GitHub publishes no limit, so the kit only spaces them out). `github-public-status.sh` checks for the flag (404 logged out, 200 through the API).
 
 Each hook's mechanism is in [`.claude/hooks/README.md`](.claude/hooks/README.md).
 
@@ -73,7 +74,7 @@ Needs Docker and `python3` on the host (WSL2 + Docker Desktop is fine).
 
 4. **Fill in `CLAUDE.md`'s "This project" section.** The kit's rules arrive via `@.claude/kit/RULES.md`.
 
-5. **Run:** `bash .devcontainer/run.sh` (or `--firewall`), then `claude` or `claude --worktree whatever`. Logging in (via Anthropic) is only required once per project. `--rebuild` starts from scratch. VS Code's **Reopen in Container** uses the same image.
+5. **Run:** `bash .devcontainer/run.sh`, then `claude` or `claude --worktree whatever`. Logging in (via Anthropic) is only required once per project. `--rebuild` starts from scratch. VS Code's **Reopen in Container** uses the same image.
 
 Handy hint: **to pin the Claude Code version**, `PIN_CLAUDE_CODE=2.1.0 bash .devcontainer/run.sh`.
 
@@ -92,10 +93,10 @@ Handy hint: **to pin the Claude Code version**, `PIN_CLAUDE_CODE=2.1.0 bash .dev
 - **A hook change takes effect from the checkout the session started in**, usually `main`. A branch that fixes a guard is still guarded by the old one until it's merged and pulled.
 - **Pushing `.github/workflows/`** needs the `workflow` scope.
 - **A Pages workflow publishes nothing** until Settings → Pages → Source is GitHub Actions.
-- **The firewall resolves hosts once.** If a CDN rotates, `sudo /usr/local/bin/init-firewall.sh` re-resolves.
+- **The firewall allows GitHub by its published ranges** (`api.github.com/meta`) and resolves every other host once. If another host's CDN rotates, `sudo /usr/local/bin/init-firewall.sh` re-resolves; it is safe to re-run while the firewall is live.
 - **Upstream base-image and apt changes don't trigger a rebuild.** Use `--rebuild`.
 - **To try a branch's container changes**, run its worktree's `run.sh` from the host.
 - **`.devcontainer/kit.local.env`** (gitignored) can override `PROJECT_NAME`, `PORTS` and `PORTS_ON_LAN` for one machine. Name and ports are mostly for the kit's own checkout; a project should commit both.
-- **VS Code:** export `AGENT_GH_TOKEN` in the shell it starts from. `--firewall` has no VS Code toggle yet.
+- **VS Code:** export `AGENT_GH_TOKEN` in the shell it starts from. VS Code starts its container itself, so it runs without the firewall.
 
 Working on the kit itself: [`docs/maintaining-the-kit.md`](docs/maintaining-the-kit.md).

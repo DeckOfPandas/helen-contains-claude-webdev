@@ -227,6 +227,12 @@ def test_the_label_check_encodes_spaces(project):
     ["label-create", "site", "parked", "gggggg"],
     ["label-create", "site", "a;b", "9a9a9a"],
     ["label-create", "other", "parked", "9a9a9a"],
+    ["issue-body", "site", "5"],
+    ["issue-body", "site", "05", "tmp/body.md"],
+    ["issue-body", "site", "5", "body.md"],
+    ["issue-body", "site", "5", "tmp/../body.md"],
+    ["issue-body", "site", "5", "tmp/body.md", "state=closed"],
+    ["issue-body", "other", "5", "tmp/body.md"],
     ["issue-label", "site", "05", "parked"],
     ["issue-label", "site", "x", "parked"],
     ["issue-label", "site", "5", "two  words"],
@@ -241,6 +247,13 @@ def test_issue_and_label_refusals(project, args):
     assert refused(run(project, "gh-write.sh", *args))
 
 
+def test_issue_body_replaces_the_body_and_nothing_else(project):
+    out = ok(run(project, "gh-write.sh", "issue-body", "site", "5", "tmp/body.md"))
+    assert out[out.index("--method") + 1] == "PATCH" and "repos/acme/site/issues/5" in out
+    fields = [out[i + 1] for i, word in enumerate(out) if word in ("-f", "-F")]
+    assert fields == ["body=@tmp/body.md"], f"issue-body sends more than the body: {fields}"
+
+
 # --- PR-only repos ----------------------------------------------------------------
 
 PR_ONLY_CONF = CONF + "PR_ONLY_REPOS=kit\n"
@@ -250,6 +263,7 @@ PR_ONLY_CONF = PR_ONLY_CONF.replace('GH_REPOS="site drafts"', 'GH_REPOS="site dr
 @pytest.mark.parametrize("args", [
     ["comment", "kit", "1", "tmp/body.md"],
     ["issue-create", "kit", "T", "tmp/body.md"],
+    ["issue-body", "kit", "1", "tmp/body.md"],
     ["issue-label", "kit", "1", "parked"],
     ["label-create", "kit", "parked", "9a9a9a"],
 ])
@@ -274,6 +288,33 @@ def test_a_pr_only_repos_main_is_never_pushed(project):
 def test_other_repos_keep_their_writes_beside_a_pr_only_one(project):
     out = ok(run(project, "gh-write.sh", "comment", "site", "1", "tmp/body.md", conf=PR_ONLY_CONF))
     assert "repos/acme/site/issues/1/comments" in out
+
+
+# --- token check ----------------------------------------------------------------
+
+def test_token_check_reads_the_config_and_records_in_the_git_directory(project):
+    subprocess.run(["git", "init", "-q"], cwd=project, check=True)
+    out = ok(run(project, "github-token-check.sh"))
+    assert out[0] == "python3" and out[1].endswith("scripts/github_token_check.py")
+    assert out[2].endswith("scripts/gh-agent.sh") and out[3:5] == ["acme", "acme-bot"]
+    assert out[5] == str(project / ".git" / "claude-kit" / "token-check.json")
+    assert out[6:] == ["", "site", "drafts"]
+
+
+def test_token_check_passes_the_accepted_repos_and_no_wrapper_may_reach_them(project):
+    subprocess.run(["git", "init", "-q"], cwd=project, check=True)
+    conf = CONF + 'TOKEN_ALSO_REACHES="wip notes"\n'
+    assert ok(run(project, "github-token-check.sh", conf=conf))[6:] == ["wip notes", "site", "drafts"]
+    assert refused(run(project, "gh-read.sh", "repos/acme/wip/pulls"))
+
+
+def test_an_accepted_repo_must_be_a_plain_name(project):
+    assert refused(run(project, "gh-read.sh", "repos/acme/site", conf=CONF + 'TOKEN_ALSO_REACHES="../x"\n'))
+
+
+def test_token_check_takes_no_arguments(project):
+    subprocess.run(["git", "init", "-q"], cwd=project, check=True)
+    assert refused(run(project, "github-token-check.sh", "--anything"))
 
 
 # --- public status --------------------------------------------------------------
